@@ -1,0 +1,90 @@
+#include<stdio.h>
+#include<pcap.h>
+#include<stdlib.h>
+#include<errno.h>
+#include<sys/socket.h>
+#include<netinet/in.h>
+#include<arpa/inet.h>
+#include<netinet/if_ether.h>
+#include<time.h>
+
+void print_hardware_address(uint8_t mac[6]){
+    for(int i=0;i<6;i++){
+        printf("%02x",mac[i]);
+    }
+    printf("\n");
+}
+
+void print_ip_address(uint8_t ip[4]){
+    for(int i=0;i<4;i++){
+        printf("%d",ip[i]);
+    }
+    printf("\n");
+}
+
+int main(){
+    char *devname;
+    pcap_t* pac_dev;
+    char err[PCAP_ERRBUF_SIZE]; // 256 size
+    const u_char *packet;
+    struct pcap_pkthdr header;
+    struct ether_header *eptr;
+    u_char *hard_ptr;
+    int i;
+
+    // interface 
+    devname = pcap_lookupdev(err);
+    if(devname == NULL){
+        printf("%s",err);
+        return -1;
+    }
+    else{
+        printf("%s\n",devname);
+    }
+
+    pac_dev = pcap_open_live(devname, BUFSIZ, 0, 1, err); // pac_dev=packet descriptor
+    if(pac_dev == NULL){
+        printf("err in pac_dev\n");
+    }
+
+    while(1){
+        packet = pcap_next(pac_dev, &header);
+        if(packet == NULL){
+            printf("err in pac_dev\n");
+        } else {
+            printf("------------------------------------------------------------------\n");
+            printf("Received a packet length : %d\n", header.len);
+            printf("Time: %s", ctime((const time_t*) &header.ts.tv_sec));
+            printf("Ether length : %d\n", ETHER_HDR_LEN); //#include<netinet/if_ether.h>
+    
+            eptr = (struct ether_header*)packet; // type casting!
+
+            if(ntohs(eptr->ether_type) == ETHERTYPE_IP){
+                printf("Ethertype hex : 0x%x; dec %d is an IP packet\n", ETHERTYPE_IP, ETHERTYPE_IP);
+            } else if(ntohs(eptr->ether_type) == ETHERTYPE_ARP){
+                printf("Ethertype hex : 0x%x; dec %d is an ARP packet\n", ETHERTYPE_ARP, ETHERTYPE_ARP);
+            } else if(ntohs(eptr->ether_type) == ETHERTYPE_IPV6){
+                printf("Ethertype hex : 0x%x; dec %d is an IPv6 packet\n", ETHERTYPE_IPV6, ETHERTYPE_IPV6);
+            } else {
+                printf("Ethertype hex : 0x%x; dec %d is not an IP/ARP/IPv6 packet\n",
+                        ntohs(eptr->ether_type), ntohs(eptr->ether_type));
+            }
+
+            // Destination MAC address
+            printf("destination address : ");
+            hard_ptr = eptr->ether_dhost;
+            for (i = 0; i < ETHER_ADDR_LEN; i++) {
+                printf("%s%02x", (i == 0) ? " " : ":", hard_ptr[i]);
+            }
+            printf("\n");
+
+            // Source MAC address
+            printf("source address : ");
+            hard_ptr = eptr->ether_shost;
+            for (i = 0; i < ETHER_ADDR_LEN; i++) {
+                printf("%s%02x", (i == 0) ? " " : ":", hard_ptr[i]);
+            }
+            printf("\n--------------------------------------------------------------\n");
+        }
+    }
+}
